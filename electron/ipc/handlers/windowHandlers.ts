@@ -30,6 +30,10 @@ export function registerWindowHandlers(ipcMain: IpcMain, windowHelper: WindowHel
     windowHelper.setMousePassthrough(passthrough)
   })
 
+  ipcMain.on('overlay-keyboard-focus', (_event, focused: boolean) => {
+    windowHelper.setOverlayKeyboardFocus(!!focused)
+  })
+
   ipcMain.on('open-settings', () => windowHelper.openSettings())
   ipcMain.on('open-dashboard', () => windowHelper.openDashboard())
   ipcMain.on('close-settings', () => windowHelper.closeSettings())

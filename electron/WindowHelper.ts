@@ -1,5 +1,6 @@
 import { BrowserWindow, Display } from 'electron'
 import path from 'path'
+import { shouldKeepOverlayFocusable } from './overlayInputMode'
 
 export class WindowHelper {
   overlayWindow: BrowserWindow | null = null
@@ -10,6 +11,8 @@ export class WindowHelper {
   private distPath: string
   private display: Display
   private overlayVisible = true
+  private overlayPassthrough = true
+  private overlayKeyboardFocus = false
 
   constructor(preloadPath: string, devUrl: string | undefined, distPath: string, display: Display) {
     this.preloadPath = preloadPath
@@ -110,6 +113,10 @@ export class WindowHelper {
 
     this.overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
     this.overlayWindow.setIgnoreMouseEvents(true, { forward: true })
+    this.overlayPassthrough = true
+    this.overlayKeyboardFocus = false
+    this.overlayWindow.on('blur', () => this.applyOverlayInputMode())
+    this.overlayWindow.webContents.on('blur', () => this.applyOverlayInputMode())
 
     await this.loadWindowURL(this.overlayWindow, 'overlay')
     this.overlayWindow.showInactive()
@@ -146,13 +153,35 @@ export class WindowHelper {
   // ── Mouse Passthrough ──────────────────────────────────────────────
   setMousePassthrough(passthrough: boolean) {
     if (!this.overlayWindow || this.overlayWindow.isDestroyed()) return
-    if (passthrough) {
-      this.overlayWindow.setIgnoreMouseEvents(true, { forward: true })
-      this.overlayWindow.setFocusable(false)
+    this.overlayPassthrough = passthrough
+    this.applyOverlayInputMode()
+  }
+
+  setOverlayKeyboardFocus(focused: boolean) {
+    this.overlayKeyboardFocus = focused
+    if (!this.overlayWindow || this.overlayWindow.isDestroyed()) return
+    this.applyOverlayInputMode()
+  }
+
+  /**
+   * Click-through follows hover. Focusability does not: mouse-leave while the
+   * chat input is focused must not blur the overlay, or typed queries go to
+   * the meeting underneath. Drop focusable only after the overlay actually blurs.
+   */
+  private applyOverlayInputMode() {
+    const win = this.overlayWindow
+    if (!win || win.isDestroyed()) return
+
+    const hasKeyboardFocus =
+      this.overlayKeyboardFocus || win.isFocused() || win.webContents.isFocused()
+    const keepFocusable = shouldKeepOverlayFocusable(this.overlayPassthrough, hasKeyboardFocus)
+
+    if (this.overlayPassthrough) {
+      win.setIgnoreMouseEvents(true, { forward: true })
     } else {
-      this.overlayWindow.setIgnoreMouseEvents(false)
-      this.overlayWindow.setFocusable(true)
+      win.setIgnoreMouseEvents(false)
     }
+    win.setFocusable(keepFocusable)
   }
 
   // ── Overlay Visibility ─────────────────────────────────────────────
@@ -245,5 +274,7 @@ export class WindowHelper {
     this.overlayWindow = null
     this.settingsWindow = null
     this.onboardingWindow = null
+    this.overlayPassthrough = true
+    this.overlayKeyboardFocus = false
   }
 }
