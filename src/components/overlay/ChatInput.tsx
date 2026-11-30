@@ -46,6 +46,8 @@ export default function ChatInput({
           value={text}
           onChange={e => setText(e.target.value)}
           onKeyDown={handleKeyDown}
+          onFocus={() => window.api?.send('overlay-keyboard-focus', true)}
+          onBlur={() => window.api?.send('overlay-keyboard-focus', false)}
           placeholder="Ask about your screen or conversation, or Ctrl+Enter for Assist"
           rows={1}
           className="flex-1 bg-transparent text-xs text-g-12 placeholder-g-8 outline-none resize-none leading-5"

@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('api', {
   send: (channel: string, ...args: any[]) => {
     const validChannels = [
       'set-mouse-passthrough',
+      'overlay-keyboard-focus',
       'open-settings',
       'open-dashboard',
       'close-settings',
