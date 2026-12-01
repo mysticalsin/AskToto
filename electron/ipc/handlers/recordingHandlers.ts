@@ -24,6 +24,46 @@ export function registerRecordingHandlers(ipcMain: IpcMain, deps: RecordingDepen
     audioManager.addAudioChunk(buffer)
   })
 
+  // Renderer getUserMedia failed after start() already returned success.
+  // Roll back the empty meeting so the UI does not keep a fake live session.
+  ipcMainModule.on('audio-capture-failed', async (_event, message?: string) => {
+    const reason = message || 'Microphone capture failed'
+    logger.error('Recording', `Audio capture failed: ${reason}`)
+    if (!audioManager.getIsRecording()) return
+
+    const meetingId = meetingSession.id
+    try {
+      await audioManager.stop()
+    } catch (err) {
+      logger.error('Recording', 'Failed to stop after capture failure', err)
+    }
+    meetingDetector.setRecordingState(false)
+
+    if (meetingId != null) {
+      try {
+        database.deleteMeeting(meetingId)
+      } catch (err) {
+        logger.error('Recording', 'Failed to delete empty meeting after capture failure', err)
+        try {
+          database.endMeeting(meetingId)
+        } catch (endErr) {
+          logger.error('Recording', 'Failed to end meeting after capture failure', endErr)
+        }
+      }
+      // Only clear the session if it still points at the failed meeting.
+      // A newer start that raced in should be left intact.
+      if (meetingSession.id === meetingId) {
+        meetingSession.end()
+      }
+    }
+
+    windowHelper.sendToOverlay('recording-status', false)
+    windowHelper.sendToOverlay(
+      'recording-error',
+      'Microphone access failed. Recording did not start.'
+    )
+  })
+
   ipcMain.handle('toggle-recording', async () => {
     const overlayWindow = windowHelper.getOverlayWindow()
     if (!overlayWindow) return false
