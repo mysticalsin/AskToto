@@ -33,6 +33,9 @@ export default function ChatInput({
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
+      // Ctrl/Cmd+Enter is the global Assist shortcut (CommandOrControl+Return).
+      // Submitting here as well would start a second trigger-ai that aborts the first.
+      if (e.ctrlKey || e.metaKey) return
       handleSubmit()
     }
   }
