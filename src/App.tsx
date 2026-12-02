@@ -48,6 +48,7 @@ export default function App() {
   const [detectedMeeting, setDetectedMeeting] = useState<{ app: string; windowTitle: string } | null>(null)
   const transcriptRef = useRef('')
   const streamingRef = useRef('')
+  const sendInFlightRef = useRef(false)
 
   // CRITICAL-3 fix: Use refs for callbacks to avoid stale closures in IPC listeners
   const providerRef = useRef(provider)
@@ -143,6 +144,11 @@ export default function App() {
 
   const sendMessage = useCallback(async (text?: string, isAssist?: boolean) => {
     if (!window.api) return
+    // Ignore overlapping sends. A second trigger-ai aborts the in-flight stream
+    // without onComplete, which leaves an empty assistant bubble and can drop the answer.
+    if (sendInFlightRef.current) return
+    sendInFlightRef.current = true
+
     const query = text || undefined
 
     // Add user message
@@ -185,6 +191,8 @@ export default function App() {
         }
         return prev
       })
+    } finally {
+      sendInFlightRef.current = false
     }
   }, []) // No deps needed — everything uses refs
 
