@@ -3,6 +3,7 @@ import { BaseLLMProvider, type LLMRequestOptions } from './BaseLLMProvider'
 import type { ProviderName, StreamCallbacks } from '../types'
 import type { RateLimiter } from '../RateLimiter'
 import logger from '../../services/Logger'
+import { geminiRequestOptions, throwIfAborted } from './geminiRequestOptions'
 
 export class GeminiProvider extends BaseLLMProvider {
   readonly name: ProviderName = 'gemini'
@@ -29,6 +30,7 @@ export class GeminiProvider extends BaseLLMProvider {
 
   async streamChat(opts: LLMRequestOptions, callbacks: StreamCallbacks, signal: AbortSignal): Promise<void> {
     if (!this.genAI) throw new Error('Gemini API key not set. Go to Settings > API Keys.')
+    throwIfAborted(signal)
 
     const model = opts.model || 'gemini-2.0-flash'
     logger.debug('LLM', `Gemini streaming with model=${model}`)
@@ -46,7 +48,9 @@ export class GeminiProvider extends BaseLLMProvider {
 
     parts.push({ text: opts.userMessage })
 
-    const result = await genModel.generateContentStream(parts)
+    // Pass timeout + abort signal so a stalled Gemini request cannot hang Assist forever.
+    // OpenAI/Anthropic/Kimi already have a 60s client timeout; Gemini did not.
+    const result = await genModel.generateContentStream(parts, geminiRequestOptions(signal))
 
     let full = ''
     for await (const chunk of result.stream) {
@@ -64,7 +68,7 @@ export class GeminiProvider extends BaseLLMProvider {
     if (!this.genAI) return false
     try {
       const model = this.genAI.getGenerativeModel({ model: 'gemini-2.0-flash' })
-      const result = await model.generateContent('Hi')
+      const result = await model.generateContent('Hi', geminiRequestOptions())
       return !!result.response
     } catch {
       return false
