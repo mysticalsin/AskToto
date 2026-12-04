@@ -7,6 +7,7 @@ import { OpenAIProvider } from './providers/OpenAIProvider'
 import { AnthropicProvider } from './providers/AnthropicProvider'
 import { GeminiProvider } from './providers/GeminiProvider'
 import { KimiProvider } from './providers/KimiProvider'
+import { shouldAbandonProviderAttempt } from './isAbortError'
 import logger from '../services/Logger'
 
 /**
@@ -82,6 +83,10 @@ export class LLMRouter {
   ): Promise<void> {
     this.abort()
     this.activeAbort = new AbortController()
+    // Capture this request's signal. A newer streamChat() replaces activeAbort;
+    // reading this.activeAbort.signal in the fallback loop would attach the
+    // cancelled attempt to the in-flight request and mix both streams.
+    const signal = this.activeAbort.signal
 
     const hasVision = !!opts.screenshot
     const chain = hasVision ? this.visionChain : this.textChain
@@ -93,6 +98,8 @@ export class LLMRouter {
     const errors: string[] = []
 
     for (const providerName of ordered) {
+      if (signal.aborted) return
+
       const provider = this.providers.get(providerName)
       if (!provider || !provider.isAvailable()) {
         continue
@@ -101,11 +108,12 @@ export class LLMRouter {
       try {
         logger.info('LLMRouter', `Trying provider: ${providerName}`)
         this.rateLimiter.consume(providerName)
-        await provider.streamChat(opts, callbacks, this.activeAbort.signal)
+        await provider.streamChat(opts, callbacks, signal)
+        if (signal.aborted) return
         this.rateLimiter.reportSuccess(providerName)
         return // Success — done
       } catch (err: any) {
-        if (err?.name === 'AbortError') return // User cancelled
+        if (shouldAbandonProviderAttempt(err, signal)) return
 
         this.rateLimiter.reportFailure(providerName, err?.status)
         const msg = err?.message || 'Unknown error'
