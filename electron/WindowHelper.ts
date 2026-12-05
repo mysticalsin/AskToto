@@ -58,6 +58,7 @@ export class WindowHelper {
     })
 
     this.onboardingWindow.setContentProtection(true)
+    this.lockWebContents(this.onboardingWindow)
     await this.loadWindowURL(this.onboardingWindow, 'onboarding')
     this.onboardingWindow.show()
     this.onboardingWindow.focus()
@@ -101,6 +102,7 @@ export class WindowHelper {
     })
 
     this.overlayWindow.setContentProtection(true)
+    this.lockWebContents(this.overlayWindow)
 
     if (process.platform === 'win32') {
       this.overlayWindow.setAlwaysOnTop(true, 'screen-saver', 1)
@@ -140,7 +142,21 @@ export class WindowHelper {
     })
 
     this.settingsWindow.setContentProtection(true)
+    this.lockWebContents(this.settingsWindow)
     await this.loadWindowURL(this.settingsWindow, 'dashboard')
+  }
+
+  /**
+   * Block in-page navigations and window.open.
+   * Assist answers are rendered as markdown; a clicked link would otherwise
+   * replace the overlay/dashboard document, kill audio capture, and can
+   * turn the always-on-top overlay into an attacker-controlled page.
+   */
+  private lockWebContents(win: BrowserWindow) {
+    win.webContents.on('will-navigate', (event) => {
+      event.preventDefault()
+    })
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   }
 
   // ── Mouse Passthrough ──────────────────────────────────────────────
