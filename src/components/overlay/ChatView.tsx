@@ -82,7 +82,16 @@ export default function ChatView({ messages, isStreaming }: ChatViewProps) {
               {msg.content ? (
                 <div className="relative">
                   <div className="markdown-content">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        a: ({ href, children }) => (
+                          <span className="underline decoration-g-8 text-blue-screen" title={href}>
+                            {children}
+                          </span>
+                        ),
+                      }}
+                    >
                       {msg.content}
                     </ReactMarkdown>
                   </div>
