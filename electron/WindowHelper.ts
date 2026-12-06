@@ -1,5 +1,6 @@
 import { BrowserWindow, Display } from 'electron'
 import path from 'path'
+import { shouldFinishOnboardingOnClose } from './onboardingClose'
 
 export class WindowHelper {
   overlayWindow: BrowserWindow | null = null
@@ -10,6 +11,8 @@ export class WindowHelper {
   private distPath: string
   private display: Display
   private overlayVisible = true
+  private finishingOnboarding = false
+  private quitting = false
 
   constructor(preloadPath: string, devUrl: string | undefined, distPath: string, display: Display) {
     this.preloadPath = preloadPath
@@ -59,16 +62,35 @@ export class WindowHelper {
 
     this.onboardingWindow.setContentProtection(true)
     await this.loadWindowURL(this.onboardingWindow, 'onboarding')
+
+    // TitleBar X, Alt+F4, and Cmd+W all fire 'close'. Without this, the
+    // window is destroyed and createOverlayWindow() never runs — tray
+    // "Show Overlay" and Assist/recording then no-op until a full restart.
+    this.onboardingWindow.on('close', (event) => {
+      const overlayReady = !!(this.overlayWindow && !this.overlayWindow.isDestroyed())
+      if (!shouldFinishOnboardingOnClose(overlayReady, this.finishingOnboarding, this.quitting)) return
+      event.preventDefault()
+      void this.finishOnboarding()
+    })
+
     this.onboardingWindow.show()
     this.onboardingWindow.focus()
   }
 
   async finishOnboarding() {
-    if (this.onboardingWindow && !this.onboardingWindow.isDestroyed()) {
-      this.onboardingWindow.close()
+    if (this.finishingOnboarding) return
+    this.finishingOnboarding = true
+    try {
+      if (this.onboardingWindow && !this.onboardingWindow.isDestroyed()) {
+        this.onboardingWindow.close()
+      }
+      this.onboardingWindow = null
+      if (!this.overlayWindow || this.overlayWindow.isDestroyed()) {
+        await this.createOverlayWindow()
+      }
+    } finally {
+      this.finishingOnboarding = false
     }
-    this.onboardingWindow = null
-    await this.createOverlayWindow()
   }
 
   // ── Overlay Window ─────────────────────────────────────────────────
@@ -238,7 +260,17 @@ export class WindowHelper {
     return this.settingsWindow && !this.settingsWindow.isDestroyed() ? this.settingsWindow : null
   }
 
+  getOnboardingWindow(): BrowserWindow | null {
+    return this.onboardingWindow && !this.onboardingWindow.isDestroyed() ? this.onboardingWindow : null
+  }
+
+  /** Allow onboarding/overlay to actually close so app.quit() is not blocked. */
+  beginQuit() {
+    this.quitting = true
+  }
+
   destroyAll() {
+    this.quitting = true
     for (const win of [this.overlayWindow, this.settingsWindow, this.onboardingWindow]) {
       if (win && !win.isDestroyed()) win.close()
     }
