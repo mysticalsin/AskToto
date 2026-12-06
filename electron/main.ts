@@ -235,6 +235,10 @@ app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createApp()
 })
 
+app.on('before-quit', () => {
+  windowHelper?.beginQuit()
+})
+
 app.on('will-quit', () => {
   logger.info('Main', 'Shutting down...')
   globalShortcut.unregisterAll()

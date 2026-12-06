@@ -20,6 +20,10 @@ export function registerWindowHandlers(ipcMain: IpcMain, windowHelper: WindowHel
       // Settings window: hide instead of destroy
       if (win === windowHelper.getSettingsWindow()) {
         win.hide()
+      } else if (win === windowHelper.getOnboardingWindow()) {
+        // Closing onboarding must still create the overlay, or tray
+        // "Show Overlay" / Assist / recording have no window.
+        void windowHelper.finishOnboarding()
       } else {
         win.close()
       }
