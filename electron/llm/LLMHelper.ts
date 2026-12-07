@@ -64,6 +64,7 @@ export class LLMHelper {
         callbacks.onComplete(processed)
       },
       onError: callbacks.onError,
+      onStreamRestart: callbacks.onStreamRestart,
     }
 
     // 4. Route to provider with fallback chain

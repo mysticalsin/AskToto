@@ -96,6 +96,17 @@ export default function App() {
       })
     }))
 
+    unsubs.push(window.api.on('llm:reset', () => {
+      streamingRef.current = ''
+      setMessages(prev => {
+        const last = prev[prev.length - 1]
+        if (last?.role === 'assistant') {
+          return [...prev.slice(0, -1), { ...last, content: '' }]
+        }
+        return prev
+      })
+    }))
+
     // CRITICAL-7 fix: Don't replace with post-processed text — keeps streamed content as-is
     unsubs.push(window.api.on('llm:complete', () => {
       streamingRef.current = ''

@@ -65,6 +65,7 @@ export function registerAIHandlers(ipcMain: IpcMain, deps: AIDependencies) {
         },
         {
           onChunk: (chunk) => windowHelper.sendToOverlay('llm:chunk', chunk),
+          onStreamRestart: () => windowHelper.sendToOverlay('llm:reset'),
           onComplete: (response) => {
             fullResponse = response
             windowHelper.sendToOverlay('llm:complete', response)
