@@ -7,6 +7,7 @@ import { OpenAIProvider } from './providers/OpenAIProvider'
 import { AnthropicProvider } from './providers/AnthropicProvider'
 import { GeminiProvider } from './providers/GeminiProvider'
 import { KimiProvider } from './providers/KimiProvider'
+import { wrapCallbacksForFallback } from './fallbackStream'
 import logger from '../services/Logger'
 
 /**
@@ -98,14 +99,20 @@ export class LLMRouter {
         continue
       }
 
+      const { wrapped, notifyProviderFailed } = wrapCallbacksForFallback(callbacks)
+
       try {
         logger.info('LLMRouter', `Trying provider: ${providerName}`)
         this.rateLimiter.consume(providerName)
-        await provider.streamChat(opts, callbacks, this.activeAbort.signal)
+        await provider.streamChat(opts, wrapped, this.activeAbort.signal)
         this.rateLimiter.reportSuccess(providerName)
         return // Success — done
       } catch (err: any) {
-        if (err?.name === 'AbortError') return // User cancelled
+        if (err?.name === 'AbortError' || err?.name === 'APIUserAbortError') return
+
+        // Drop tokens already shown for this provider so the fallback
+        // answer is not concatenated onto the failed stream.
+        notifyProviderFailed()
 
         this.rateLimiter.reportFailure(providerName, err?.status)
         const msg = err?.message || 'Unknown error'

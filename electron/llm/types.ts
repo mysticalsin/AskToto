@@ -22,6 +22,8 @@ export interface StreamCallbacks {
   onChunk: (chunk: string) => void
   onComplete: (fullResponse: string) => void
   onError: (error: string) => void
+  /** Called before retrying on the next provider so the UI can drop partial output. */
+  onStreamRestart?: () => void
 }
 
 export type ProviderName = 'openai' | 'anthropic' | 'gemini' | 'kimi'

@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('api', {
       'transcript-update',
       'llm:chunk',
       'llm:complete',
+      'llm:reset',
       'llm:error',
       'recording-status',
       'trigger-ai-shortcut',
