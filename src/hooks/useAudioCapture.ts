@@ -9,6 +9,7 @@ export function setupAudioCapture() {
   let mediaStream: MediaStream | null = null
   let audioContext: AudioContext | null = null
   let processor: ScriptProcessorNode | null = null
+  let silentDest: MediaStreamAudioDestinationNode | null = null
 
   const startCapture = async () => {
     try {
@@ -40,8 +41,12 @@ export function setupAudioCapture() {
         window.api.send('audio-chunk', Array.from(int16))
       }
 
+      // ScriptProcessor only fires if it is in a connected graph. Route into a
+      // silent MediaStreamDestination so capture works without playing the mic
+      // through the default speakers (echo / leak during calls).
+      silentDest = audioContext.createMediaStreamDestination()
       source.connect(processor)
-      processor.connect(audioContext.destination)
+      processor.connect(silentDest)
     } catch (err) {
       console.error('[AudioCapture] Failed to start:', err)
     }
@@ -50,7 +55,12 @@ export function setupAudioCapture() {
   const stopCapture = () => {
     if (processor) {
       processor.disconnect()
+      processor.onaudioprocess = null
       processor = null
+    }
+    if (silentDest) {
+      silentDest.disconnect()
+      silentDest = null
     }
     if (audioContext) {
       audioContext.close().catch(() => {})
