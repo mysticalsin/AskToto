@@ -57,11 +57,12 @@ export default function App() {
   useScreenRef.current = useScreen
   activeModeRef.current = activeMode
 
-  // Load saved provider on mount
+  // Load saved provider and undetectable mode on mount
   useEffect(() => {
     if (!window.api) return
     window.api.invoke('get-settings').then((s: any) => {
       if (s?.activeProvider) setProvider(s.activeProvider)
+      if (typeof s?.contentProtection === 'boolean') setUndetectable(s.contentProtection)
     }).catch(() => {})
   }, [])
 
@@ -136,6 +137,10 @@ export default function App() {
 
     unsubs.push(window.api.on('meeting-ended', () => {
       setDetectedMeeting(null)
+    }))
+
+    unsubs.push(window.api.on('content-protection-changed', (enabled: boolean) => {
+      setUndetectable(!!enabled)
     }))
 
     return () => unsubs.forEach(fn => fn())

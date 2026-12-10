@@ -9,6 +9,7 @@ import { SettingsManager } from './services/SettingsManager'
 import { AudioManager } from './audio/AudioManager'
 import { MeetingSession } from './services/MeetingSession'
 import { MeetingDetector } from './services/MeetingDetector'
+import { contentProtectionEnabled } from './services/contentProtection'
 
 // IPC handler modules
 import { registerWindowHandlers } from './ipc/handlers/windowHandlers'
@@ -162,19 +163,31 @@ async function createApp() {
     windowHelper, audioManager, database, meetingSession, meetingDetector,
   })
 
-  // Onboarding handler
-  ipcMain.handle('finish-onboarding', async () => {
-    await windowHelper.finishOnboarding()
-    return true
-  })
-
-  // MAJOR-2 fix: Content protection toggle from renderer
-  ipcMain.on('set-content-protection', (_event, enabled: boolean) => {
+  // Persist undetectable mode, then apply it to every window + renderer.
+  // Overlay and Dashboard used to keep separate React state and never saved,
+  // so Settings could turn protection off while the overlay still showed ON.
+  const applyContentProtection = (enabled: boolean) => {
     const overlay = windowHelper.getOverlayWindow()
     if (overlay) overlay.setContentProtection(enabled)
     const settings = windowHelper.getSettingsWindow()
     if (settings) settings.setContentProtection(enabled)
+    windowHelper.sendToOverlay('content-protection-changed', enabled)
+    windowHelper.sendToSettings('content-protection-changed', enabled)
     logger.info('Main', `Content protection: ${enabled}`)
+  }
+
+  // Onboarding handler
+  ipcMain.handle('finish-onboarding', async () => {
+    await windowHelper.finishOnboarding()
+    applyContentProtection(contentProtectionEnabled(settingsManager.get('contentProtection', true)))
+    return true
+  })
+
+  ipcMain.on('set-content-protection', (_event, enabled: boolean) => {
+    settingsManager.set('contentProtection', !!enabled)
+  })
+  settingsManager.onChange('contentProtection', (newVal) => {
+    applyContentProtection(contentProtectionEnabled(newVal))
   })
 
   // MAJOR-4 fix: App quit handler
@@ -212,6 +225,8 @@ async function createApp() {
   if (overlayWin && initOpacity < 100) {
     overlayWin.setOpacity(Math.max(0.3, initOpacity / 100))
   }
+
+  applyContentProtection(contentProtectionEnabled(settingsManager.get('contentProtection', true)))
 
   // Start meeting detection polling
   meetingDetector.start()

@@ -25,6 +25,7 @@ interface SettingsSchema {
   transcriptionLanguage: string
   responseLanguage: string
   meetingDetectionEnabled: boolean
+  contentProtection: boolean
   [key: string]: any
 }
 
@@ -73,6 +74,7 @@ export class SettingsManager extends EventEmitter {
         transcriptionLanguage: 'auto',
         responseLanguage: 'auto',
         meetingDetectionEnabled: true,
+        contentProtection: true,
       },
       encryptionKey,
     })
