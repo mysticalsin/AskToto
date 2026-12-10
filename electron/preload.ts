@@ -71,6 +71,7 @@ contextBridge.exposeInMainWorld('api', {
       // Meeting detection
       'meeting-detected',
       'meeting-ended',
+      'content-protection-changed',
     ]
     if (validChannels.includes(channel)) {
       const listener = (_event: Electron.IpcRendererEvent, ...args: any[]) => callback(...args)

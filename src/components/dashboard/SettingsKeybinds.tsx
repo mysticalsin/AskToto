@@ -45,11 +45,12 @@ const DEFAULT_KEYBINDS: Keybind[] = [
 export default function SettingsKeybinds() {
   const [keybinds, setKeybinds] = useState<Keybind[]>(DEFAULT_KEYBINDS)
 
-  // MAJOR-3 fix: Load persisted toggle states on mount
   useEffect(() => {
     window.api?.invoke('settings:get', 'keybindToggles').then((saved: Record<string, boolean> | null) => {
       if (saved && typeof saved === 'object') {
         setKeybinds(prev => prev.map(k => {
+          // Undetectable is a real setting (contentProtection), not a keybind flag.
+          if (k.id === 'undetectable') return k
           if (k.type === 'toggle' && saved[k.id] !== undefined) {
             return { ...k, enabled: saved[k.id] }
           }
@@ -57,15 +58,27 @@ export default function SettingsKeybinds() {
         }))
       }
     }).catch(() => {})
+    window.api?.invoke('settings:get', 'contentProtection').then((v: boolean | null) => {
+      if (typeof v === 'boolean') {
+        setKeybinds(prev => prev.map(k => k.id === 'undetectable' ? { ...k, enabled: v } : k))
+      }
+    }).catch(() => {})
+
+    const unsub = window.api?.on('content-protection-changed', (enabled: boolean) => {
+      setKeybinds(prev => prev.map(k => k.id === 'undetectable' ? { ...k, enabled: !!enabled } : k))
+    })
+    return () => { unsub?.() }
   }, [])
 
-  // MAJOR-3 fix: Persist toggle states via IPC
   const toggleEnabled = (id: string) => {
     setKeybinds(prev => {
       const updated = prev.map(k => k.id === id ? { ...k, enabled: !k.enabled } : k)
-      // Save toggle states to settings
+      if (id === 'undetectable') {
+        const enabled = updated.find(k => k.id === 'undetectable')?.enabled ?? true
+        window.api?.send('set-content-protection', enabled)
+      }
       const toggles: Record<string, boolean> = {}
-      updated.filter(k => k.type === 'toggle').forEach(k => { toggles[k.id] = k.enabled })
+      updated.filter(k => k.type === 'toggle' && k.id !== 'undetectable').forEach(k => { toggles[k.id] = k.enabled })
       window.api?.invoke('settings:set', 'keybindToggles', toggles).catch(() => {})
       return updated
     })

@@ -16,6 +16,14 @@ export default function SettingsGeneral() {
     window.api?.invoke('settings:get', 'meetingDetectionEnabled').then((v: boolean | null) => {
       if (v != null) setMeetingDetection(v)
     }).catch(() => {})
+    window.api?.invoke('settings:get', 'contentProtection').then((v: boolean | null) => {
+      if (typeof v === 'boolean') setUndetectable(v)
+    }).catch(() => {})
+
+    const unsub = window.api?.on('content-protection-changed', (enabled: boolean) => {
+      setUndetectable(!!enabled)
+    })
+    return () => { unsub?.() }
   }, [])
 
   const handleOpacityChange = (val: number) => {
@@ -28,7 +36,6 @@ export default function SettingsGeneral() {
     window.api?.invoke('settings:set', 'autoLaunch', val).catch(() => {})
   }
 
-  // MAJOR-3 fix: Undetectable toggle now persists via IPC
   const handleUndetectable = (val: boolean) => {
     setUndetectable(val)
     window.api?.send('set-content-protection', val)
