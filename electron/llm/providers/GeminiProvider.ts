@@ -3,6 +3,7 @@ import { BaseLLMProvider, type LLMRequestOptions } from './BaseLLMProvider'
 import type { ProviderName, StreamCallbacks } from '../types'
 import type { RateLimiter } from '../RateLimiter'
 import logger from '../../services/Logger'
+import { geminiChunkText } from './geminiChunkText''
 
 export class GeminiProvider extends BaseLLMProvider {
   readonly name: ProviderName = 'gemini'
@@ -51,13 +52,19 @@ export class GeminiProvider extends BaseLLMProvider {
     let full = ''
     for await (const chunk of result.stream) {
       if (signal.aborted) break
-      const text = chunk.text()
+      // chunk.text() throws on finish/safety chunks with no parts. Skip those
+      // instead of failing the whole Assist turn after tokens were streamed.
+      const text = geminiChunkText(chunk)
       if (text) {
         full += text
         callbacks.onChunk(text)
       }
     }
-    if (!signal.aborted) callbacks.onComplete(full)
+    if (signal.aborted) return
+    if (!full) {
+      throw new Error('Gemini returned no text')
+    }
+    callbacks.onComplete(full)
   }
 
   async testConnection(): Promise<boolean> {
