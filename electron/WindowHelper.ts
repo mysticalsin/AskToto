@@ -10,6 +10,7 @@ export class WindowHelper {
   private distPath: string
   private display: Display
   private overlayVisible = true
+  private overlayOpacity = 1
 
   constructor(preloadPath: string, devUrl: string | undefined, distPath: string, display: Display) {
     this.preloadPath = preloadPath
@@ -97,6 +98,9 @@ export class WindowHelper {
         nodeIntegration: false,
         contextIsolation: true,
         backgroundThrottling: false,
+        // Capture runs in this renderer. Without this, AudioContext created
+        // from an IPC event (Ctrl+Shift+R) starts suspended and records silence.
+        autoplayPolicy: 'no-user-gesture-required',
       }
     })
 
@@ -105,7 +109,7 @@ export class WindowHelper {
     if (process.platform === 'win32') {
       this.overlayWindow.setAlwaysOnTop(true, 'screen-saver', 1)
       // MODERATE-10 fix: Initial opacity set via settings in main.ts
-      this.overlayWindow.setOpacity(0.99)
+      this.setOverlayOpacity(0.99)
     }
 
     this.overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
@@ -156,6 +160,9 @@ export class WindowHelper {
   }
 
   // ── Overlay Visibility ─────────────────────────────────────────────
+  // Never BrowserWindow.hide() the overlay: Chromium marks the document hidden
+  // and suspends AudioContext, so microphone capture (which lives in this
+  // renderer) silently stops for the rest of the meeting.
   toggleOverlay() {
     if (!this.overlayWindow || this.overlayWindow.isDestroyed()) return
     this.overlayVisible ? this.hideOverlay() : this.showOverlay()
@@ -163,14 +170,24 @@ export class WindowHelper {
 
   showOverlay() {
     if (!this.overlayWindow || this.overlayWindow.isDestroyed()) return
+    this.overlayWindow.setOpacity(this.overlayOpacity)
     this.overlayWindow.showInactive()
     this.overlayVisible = true
   }
 
   hideOverlay() {
     if (!this.overlayWindow || this.overlayWindow.isDestroyed()) return
-    this.overlayWindow.hide()
+    this.overlayWindow.setIgnoreMouseEvents(true, { forward: true })
+    this.overlayWindow.setFocusable(false)
+    this.overlayWindow.setOpacity(0)
     this.overlayVisible = false
+  }
+
+  setOverlayOpacity(opacity: number) {
+    this.overlayOpacity = Math.max(0.3, Math.min(1, opacity))
+    if (this.overlayVisible && this.overlayWindow && !this.overlayWindow.isDestroyed()) {
+      this.overlayWindow.setOpacity(this.overlayOpacity)
+    }
   }
 
   // ── Window Movement ──────────────────────────────────────────────

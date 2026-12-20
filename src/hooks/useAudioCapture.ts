@@ -10,6 +10,12 @@ export function setupAudioCapture() {
   let audioContext: AudioContext | null = null
   let processor: ScriptProcessorNode | null = null
 
+  const resumeIfSuspended = () => {
+    if (audioContext && audioContext.state === 'suspended') {
+      audioContext.resume().catch(() => {})
+    }
+  }
+
   const startCapture = async () => {
     try {
       mediaStream = await navigator.mediaDevices.getUserMedia({
@@ -23,6 +29,13 @@ export function setupAudioCapture() {
       })
 
       audioContext = new AudioContext({ sampleRate: 16000 })
+      // IPC / global-shortcut starts are not a user gesture; resume or we record silence.
+      if (audioContext.state === 'suspended') {
+        await audioContext.resume()
+      }
+      audioContext.addEventListener('statechange', resumeIfSuspended)
+      document.addEventListener('visibilitychange', resumeIfSuspended)
+
       const source = audioContext.createMediaStreamSource(mediaStream)
 
       // ScriptProcessorNode with 4096 buffer (256ms at 16kHz)
@@ -48,11 +61,13 @@ export function setupAudioCapture() {
   }
 
   const stopCapture = () => {
+    document.removeEventListener('visibilitychange', resumeIfSuspended)
     if (processor) {
       processor.disconnect()
       processor = null
     }
     if (audioContext) {
+      audioContext.removeEventListener('statechange', resumeIfSuspended)
       audioContext.close().catch(() => {})
       audioContext = null
     }

@@ -39,6 +39,12 @@ process.on('unhandledRejection', (reason) => {
   logger.error('Main', 'Unhandled promise rejection', reason as Error)
 })
 
+// Keep the overlay renderer alive while it is occluded or opacity-0.
+// Microphone capture runs in that window; Chromium otherwise suspends AudioContext.
+app.commandLine.appendSwitch('disable-renderer-backgrounding')
+app.commandLine.appendSwitch('disable-background-timer-throttling')
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+
 // ── Single Instance Lock ─────────────────────────────────────────────
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
@@ -192,11 +198,8 @@ async function createApp() {
 
   // MODERATE-10 fix: Apply overlay opacity from settings to BrowserWindow
   settingsManager.onChange('overlayOpacity', (newVal) => {
-    const overlay = windowHelper.getOverlayWindow()
-    if (overlay) {
-      overlay.setOpacity(Math.max(0.3, Math.min(1.0, (newVal as number) / 100)))
-      logger.debug('Main', `Overlay opacity: ${newVal}%`)
-    }
+    windowHelper.setOverlayOpacity(Math.max(0.3, Math.min(1.0, (newVal as number) / 100)))
+    logger.debug('Main', `Overlay opacity: ${newVal}%`)
   })
 
   logger.info('Main', 'All IPC handlers registered')
@@ -208,9 +211,8 @@ async function createApp() {
 
   // Apply initial overlay opacity from settings
   const initOpacity = settingsManager.get('overlayOpacity', 88)
-  const overlayWin = windowHelper.getOverlayWindow()
-  if (overlayWin && initOpacity < 100) {
-    overlayWin.setOpacity(Math.max(0.3, initOpacity / 100))
+  if (initOpacity < 100) {
+    windowHelper.setOverlayOpacity(Math.max(0.3, initOpacity / 100))
   }
 
   // Start meeting detection polling
