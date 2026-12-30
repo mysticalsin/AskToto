@@ -16,8 +16,12 @@ export class WhisperLocalSTT extends STTBackend {
   }
 
   isAvailable(): boolean {
-    // Always "available" if configured — the server might not be running though
-    return this.settings.get('sttMode', 'cloud') === 'local'
+    // Must not depend on sttMode. STTManager already picks the preferred
+    // backend from sttMode; isAvailable() gates *fallback*. Gating on mode
+    // made cloud→local failover impossible, so a Whisper API outage dropped
+    // every capture window even when Faster-Whisper was running locally.
+    // transcribe() fails fast (connection refused) if the server is down.
+    return true
   }
 
   async transcribe(wavBuffer: Buffer, language?: string): Promise<string> {
