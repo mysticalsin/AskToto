@@ -39,7 +39,10 @@ export class IntentClassifier {
       if (/\?\s*$/.test(recentTranscript)) return 'question_answer'
     }
 
-    // Default: if there's a query treat as general, otherwise question_answer
-    return query ? 'general' : 'question_answer'
+    // Unprompted Assist is general situational help, not "a question was just asked".
+    // The trailing-? check above is the only path that should use question_answer
+    // without an explicit query — otherwise every Ctrl+Enter was truncated/persisted
+    // as a 6-sentence Q&A reply.
+    return 'general'
   }
 }

@@ -2,10 +2,11 @@ import type { IntentType } from './IntentClassifier'
 
 /**
  * Sanitizes and formats LLM responses.
- * Strips filler prefixes, cleans markdown, limits sentences for concise intents.
+ * Strips filler prefixes and cleans markdown artifacts.
+ * Intent is accepted for call-site compatibility; conciseness is left to the prompt.
  */
 export class PostProcessor {
-  process(response: string, intent: IntentType): string {
+  process(response: string, _intent: IntentType): string {
     let result = response
 
     // 1. Strip common LLM filler prefixes
@@ -19,28 +20,16 @@ export class PostProcessor {
     result = result.replace(/^\n+/, '')           // leading newlines
     result = result.replace(/\n+$/, '')           // trailing newlines
 
-    // 3. For concise intents, limit output length
-    if (['what_should_i_say', 'question_answer'].includes(intent)) {
-      result = this.limitSentences(result, 6)
-    }
+    // Do not slice on /[^.!?]+/ — that splits version numbers, URLs, and
+    // identifiers (e.g. "v1.2.3", "api.example.com") and was applied to every
+    // unprompted Assist via IntentClassifier's question_answer default, so the
+    // persisted meeting record was a garbled prefix of the streamed answer.
+    // Conciseness is enforced in the system prompt instead.
 
-    // 4. Ensure code blocks are properly closed
+    // Ensure code blocks are properly closed
     result = this.ensureCodeBlocksClosed(result)
 
     return result.trim()
-  }
-
-  private limitSentences(text: string, max: number): string {
-    // Don't limit if text contains code blocks
-    if (text.includes('```')) return text
-
-    // Don't limit bulleted lists
-    if (/^[\s]*[-*•]/m.test(text)) return text
-
-    const sentences = text.match(/[^.!?]+[.!?]+/g)
-    if (!sentences || sentences.length <= max) return text
-
-    return sentences.slice(0, max).join('').trim()
   }
 
   private ensureCodeBlocksClosed(text: string): string {
